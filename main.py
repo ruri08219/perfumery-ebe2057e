@@ -4,6 +4,7 @@ Writes the entry text to /output/entry.txt (or to a directory given as
 the first argument, for local clean-dir testing). Standard library only.
 """
 
+import re
 import sys
 from pathlib import Path
 
@@ -35,9 +36,37 @@ def check(text):
     missing = [note for note in NOTES if note not in lowered]
     if missing:
         raise ValueError(f"notes missing from recipe: {', '.join(missing)}")
+    # Every note must carry its own drop count, and the title's promise
+    # must hold: the eighteen amounts add up to exactly 40 drops.
+    amounts = {}
+    for note in NOTES:
+        # Word boundary matters: "rose" also hides inside "tuberose 3".
+        match = re.search(rf"\b{re.escape(note)} (\d+)", lowered)
+        if match is None:
+            raise ValueError(f"note without a drop amount: {note}")
+        amounts[note] = int(match.group(1))
+    total = sum(amounts.values())
+    if total != 40:
+        raise ValueError(f"recipe totals {total} drops, title promises 40")
+    # The two lead accords stay the loudest: jasmine in the heart and
+    # musk in the base, so the bouquet reads floral over clean skin.
+    if amounts["jasmine"] < max(amounts.values()):
+        raise ValueError("jasmine no longer leads the blend")
+    if amounts["musk"] < max(amounts.values()):
+        raise ValueError("musk no longer anchors the blend")
     for required in ("top:", "heart:", "base:", "mix:", "macerate", "patch-test"):
         if required not in lowered:
             raise ValueError(f"recipe section missing: {required}")
+    # Mixing order is part of the brief: base first, then heart, then
+    # top, inside the Mix instruction itself (not the tier listing).
+    mix = lowered.split("mix:", 1)[1].split("macerate", 1)[0]
+    order = [mix.find(word) for word in ("base", "heart", "top")]
+    if -1 in order or order != sorted(order):
+        raise ValueError("mixing order is not base, then heart, then top")
+    # One small bottle, fully specified: alcohol volume and bottle size.
+    for required in ("10 ml", "8 ml perfumer's alcohol", "10-14 days", "24 hours"):
+        if required not in lowered:
+            raise ValueError(f"recipe detail missing: {required}")
     return len(text)
 
 
